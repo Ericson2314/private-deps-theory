@@ -1,0 +1,12 @@
+name = "PrivDeps"
+defaultTargets = ["PrivDeps"]
+
+[[require]]
+name = "mathlib"
+scm = "git"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.29.1"
+
+[[lean_lib]]
+name = "PrivDeps"
+globs = ["PrivDeps", "PrivDeps.+"]

@@ -9,16 +9,14 @@ dependency, a version symbol and an instantiation of that version in turn, and
 when two such choices agree. Nothing here refers to a model; whether each
 node's concrete package is the right one for its version is up to the model.
 
-**This is pseudo-code.** `CoherentSubstitution` and `Agree` are defined
-inductive-inductively, which Lean 4 does not accept. It is written the way it
-is meant; a faithful Lean encoding erases the cross-dependency into a raw type
-plus a well-formedness predicate, and takes the subtype.
--/
+## The intended definition
 
-namespace PrivDeps
+Morally, `CoherentSubstitution` and `Agree` are defined inductive-inductively,
+with coherence demanded by `CoherentSubstitution`'s constructor. Lean 4 does
+not accept that, so this is kept here as pseudo-code; the real definitions
+below encode it.
 
-variable {N : Type} {V : N → Type}
-
+```lean
 mutual
 
 /-- A coherent substitution: a name-to-version map `s`, and for each `n ↦ w` in
@@ -70,5 +68,153 @@ structure Instantiation (c : ConcretePackage V) (p : CoherentSubstitution) where
   pubEq : ∀ n w h h', p.get n w h = subst.get n w h'
   -- each dependency's full instantiation, matching its recorded public view
   inst  : ∀ n w h, Σ c' : ConcretePackage V, Instantiation c' (subst.get n w h)
+```
+
+## The encoding
+
+The cross-dependency is erased: `PubView` is the raw public view, `Agree` and
+`Coherent` are predicates on it, and `CoherentSubstitution` bundles a view with
+its coherence. `Instantiation` is then an ordinary inductive family.
+-/
+
+namespace PrivDeps
+
+variable {N : Type} {V : N → Type}
+
+/-- A raw public view: a name-to-version map `s`, and for each `n ↦ w` in it
+that dependency's public view in turn. No coherence yet. -/
+inductive PubView (V : N → Type) : Type
+  | mk (s : FinMap V) (get : ∀ n w, s.lookup n = some w → PubView V)
+
+namespace PubView
+
+def s : PubView V → FinMap V
+  | mk s _ => s
+
+def get : (σ : PubView V) → ∀ n w, σ.s.lookup n = some w → PubView V
+  | mk _ g => g
+
+end PubView
+
+/-- `Agree n w σ n' w' σ'`: `n <- w` with public view `σ` and `n' <- w'`
+with public view `σ'` agree. If they are for the same package, they pick the
+same version; and recursively, every public entry of either agrees with the
+other. -/
+inductive Agree : (n : N) → V n → PubView V → (n' : N) → V n' → PubView V → Prop
+  | mk {n n' : N} {w : V n} {w' : V n'} {σ σ' : PubView V}
+      -- same package, same version
+      (same  : n = n' → HEq w w')
+      -- each public entry of the left agrees with the right
+      (left  : ∀ m u h, Agree m u (σ.get m u h) n' w' σ')
+      -- each public entry of the right agrees with the left
+      (right : ∀ m u h, Agree n w σ m u (σ'.get m u h)) :
+      Agree n w σ n' w' σ'
+
+/-- `Coherent σ`: all entries of `σ` agree with each other, and each entry's
+view is coherent in turn. This is what `CoherentSubstitution`'s constructor
+would demand. -/
+inductive Coherent : PubView V → Prop
+  | mk {σ : PubView V}
+      (coh : ∀ n n' w w' h h', Agree n w (σ.get n w h) n' w' (σ.get n' w' h'))
+      (sub : ∀ n w h, Coherent (σ.get n w h)) :
+      Coherent σ
+
+/-! ### Coherence from a global assignment
+
+The easy way to show coherence: if every version in the views, at any depth,
+is the one a single assignment `g` picks, they all agree. -/
+
+namespace PubView
+
+@[simp] theorem s_mk (s : FinMap V) (g) : (mk s g).s = s := rfl
+@[simp] theorem get_mk (s : FinMap V) (g) n w h : (mk s g).get n w h = g n w h := rfl
+
+/-- `σ.Below g`: every version in `σ`, at any depth, is the one `g` picks. -/
+inductive Below (g : (n : N) → Option (V n)) : PubView V → Prop
+  | mk {σ : PubView V}
+      (ver : ∀ n w, σ.s.lookup n = some w → g n = some w)
+      (sub : ∀ n w h, Below g (σ.get n w h)) :
+      Below g σ
+
+end PubView
+
+theorem agree_of_below {g : (n : N) → Option (V n)} {σ : PubView V}
+    (hσ : σ.Below g) :
+    ∀ {n n' : N} {w : V n} {w' : V n'} {σ' : PubView V},
+      g n = some w → g n' = some w' → σ'.Below g → Agree n w σ n' w' σ' := by
+  induction hσ with
+  | mk ver sub ih =>
+    intro n n' w w' σ' hw hw' hσ'
+    induction hσ' generalizing n' w' with
+    | mk ver' sub' ih' =>
+      refine .mk ?_ (fun m u h => ih m u h (ver m u h) hw' (.mk ver' sub'))
+        (fun m u h => ih' m u h (ver' m u h))
+      rintro rfl
+      exact heq_of_eq (Option.some.inj (hw.symm.trans hw'))
+
+theorem coherent_of_below {g : (n : N) → Option (V n)} {σ : PubView V}
+    (hσ : σ.Below g) : Coherent σ := by
+  induction hσ with
+  | mk ver sub ih =>
+    exact .mk (fun n n' w w' h h' =>
+      agree_of_below (sub n w h) (ver n w h) (ver n' w' h') (sub n' w' h')) ih
+
+/-- A coherent substitution: a public view together with its coherence. -/
+structure CoherentSubstitution (V : N → Type) where
+  view     : PubView V
+  coherent : Coherent view
+
+namespace CoherentSubstitution
+
+def s (σ : CoherentSubstitution V) : FinMap V := σ.view.s
+
+def get (σ : CoherentSubstitution V) (n : N) (w : V n) (h : σ.s.lookup n = some w) :
+    CoherentSubstitution V :=
+  ⟨σ.view.get n w h, by cases σ.coherent with | mk _ sub => exact sub n w h⟩
+
+end CoherentSubstitution
+
+/-- An instantiation of the concrete package `c` with public view `p`: a
+coherent substitution `subst` choosing a version for exactly its dependencies,
+each within its bound, with `p` its restriction to the public ones; and for
+each choice, a concrete package and an instantiation of it whose public view is
+the one recorded in `subst`. Like the concrete package, it is anonymous; its
+name and version are given by the edge above it. -/
+inductive Instantiation : ConcretePackage V → CoherentSubstitution V → Type
+  | mk {c : ConcretePackage V} {p : CoherentSubstitution V}
+      (subst : CoherentSubstitution V)
+      -- one version per declared dependency, public and private alike
+      (keys  : ∀ n, n ∈ c.deps ↔ n ∈ subst.s)
+      -- each chosen version is within its bound
+      (sat   : ∀ n w d, subst.s.lookup n = some w → c.deps.lookup n = some d →
+                 d.bound w)
+      -- `p` is `subst` restricted to the public dependencies. This only
+      -- restricts the top level, but that is enough: the entries of `subst`
+      -- (and so of `p`) are already public views, since a coherent substitution
+      -- records nothing else, and `inst` indexes each child by its entry, so
+      -- the child's own `pub` restricts the next level down.
+      (pub   : ∀ n w, p.s.lookup n = some w ↔
+                 subst.s.lookup n = some w ∧ ∃ d, c.deps.lookup n = some d ∧ d.vis = .pub)
+      (pubEq : ∀ n w h h', p.get n w h = subst.get n w h')
+      -- each dependency's concrete package and full instantiation, matching
+      -- its recorded public view
+      (pkg   : ∀ n w, subst.s.lookup n = some w → ConcretePackage V)
+      (inst  : ∀ n w h, Instantiation (pkg n w h) (subst.get n w h)) :
+      Instantiation c p
+
+namespace Instantiation
+
+variable {c : ConcretePackage V} {p : CoherentSubstitution V}
+
+def subst : Instantiation c p → CoherentSubstitution V
+  | mk s .. => s
+
+def pkg : (i : Instantiation c p) → ∀ n w, i.subst.s.lookup n = some w → ConcretePackage V
+  | mk _ _ _ _ _ k _ => k
+
+def inst : (i : Instantiation c p) → ∀ n w h, Instantiation (i.pkg n w h) (i.subst.get n w h)
+  | mk _ _ _ _ _ _ i => i
+
+end Instantiation
 
 end PrivDeps

@@ -37,10 +37,15 @@ def lookup (m : FinMap β) (k : K) : Option (β k) := m.val k
 
 instance : Membership K (FinMap β) := ⟨fun m k => (m.lookup k).isSome⟩
 
+@[simp] theorem mem_iff (m : FinMap β) (k : K) : k ∈ m ↔ (m.lookup k).isSome := Iff.rfl
+
 /-- Over a finite key type every partial map has finite support: its domain is
 the keys it maps. -/
 def ofFintype [Fintype K] (m : PMap β) : FinMap β :=
   ⟨m, ⟨Finset.univ.filter (fun k => (m k).isSome), by simp⟩⟩
+
+@[simp] theorem lookup_ofFintype [Fintype K] (m : PMap β) (k : K) :
+    (ofFintype m).lookup k = m k := rfl
 
 end FinMap
 

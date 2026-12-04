@@ -36,17 +36,17 @@ abbrev Index.Ver (p : N) := Fin (idx.count p)
 
 /-- `Matches idx i`: the instantiation `i` follows the model all the way down:
 each chosen version's concrete package is the one the model gives for it. -/
-inductive Matches : {c : ConcretePackage idx.Ver} → {p : CoherentSubstitution} →
+inductive Matches : {c : ConcretePackage idx.Ver} → {p : CoherentSubstitution idx.Ver} →
     Instantiation c p → Prop
-  | mk {c : ConcretePackage idx.Ver} {p : CoherentSubstitution} {i : Instantiation c p}
-      (pkg   : ∀ n w h, (i.inst n w h).1 = idx.deps n w)
-      (child : ∀ n w h, Matches (i.inst n w h).2) :
+  | mk {c : ConcretePackage idx.Ver} {p : CoherentSubstitution idx.Ver} {i : Instantiation c p}
+      (pkg   : ∀ n w h, i.pkg n w h = idx.deps n w)
+      (child : ∀ n w h, Matches (i.inst n w h)) :
       Matches i
 
 /-- `Derives idx p v` is the judgment `⊢ p <- v`: some instantiation of
 `p <- v`'s concrete package follows the model. -/
 def Derives (p : N) (v : idx.Ver p) : Prop :=
-  ∃ q (i : Instantiation (idx.deps p v) q), Matches idx i
+  ∃ (q : CoherentSubstitution idx.Ver) (i : Instantiation (idx.deps p v) q), Matches idx i
 
 /-- A valid solution for `root`: some version of it is derivable. -/
 def Valid (root : N) : Prop :=

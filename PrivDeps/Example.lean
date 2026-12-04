@@ -2,6 +2,7 @@ import PrivDeps
 import PrivDeps.Agree
 import PrivDeps.ConcretePackage
 import PrivDeps.FinMap
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Example: two `base`s, one of everything else
@@ -40,6 +41,14 @@ def count : Pkg → ℕ
 
 abbrev Ver (p : Pkg) := Fin (count p)
 
+/-- The old `base`, `x.y`. -/
+def base₀ : Ver base := ⟨0, by decide⟩
+/-- The new `base`, `v.w`. -/
+def base₁ : Ver base := ⟨1, by decide⟩
+def foo₀ : Ver foo := ⟨0, by decide⟩
+def bar₀ : Ver bar := ⟨0, by decide⟩
+def baz₀ : Ver baz := ⟨0, by decide⟩
+
 /-- A dependency on `n` with the given bound and visibility. -/
 def dep (n : Pkg) (bound : Ver n → Prop) [DecidablePred bound] (vis : Vis) :
     Dependency Ver n :=
@@ -56,96 +65,177 @@ def deps : (p : Pkg) → Ver p → ConcretePackage Ver
       | _    => none
   | bar,  _ => pkg fun
       | foo  => some (dep foo  (fun _ => True) .priv)
-      | base => some (dep base (· = 1)         .priv)
+      | base => some (dep base (· = base₁)     .priv)
       | _    => none
   | baz,  _ => pkg fun
-      | base => some (dep base (· = 0)         .pub)
+      | base => some (dep base (· = base₀)     .pub)
       | foo  => some (dep foo  (fun _ => True) .pub)
       | bar  => some (dep bar  (fun _ => True) .pub)
       | _    => none
 
-def index : Index Pkg := ⟨count, deps⟩
+abbrev index : Index Pkg := ⟨count, deps⟩
 
 /-! ## The instantiation
 
-Public views first, then the instantiations whose indices they are. Only data
-is given; the proof fields are left as `sorry`.
+Public views first, raw. Each is coherent because all its versions are the ones
+a single assignment picks (`coherent_of_below`). Then the instantiations whose
+indices they are.
 -/
 
-abbrev Subst := CoherentSubstitution (V := Ver)
+/-- A raw public view from its versions and the views of its entries. -/
+def mkView (vers : PMap Ver) (view : Pkg → PubView Ver) : PubView Ver :=
+  .mk (FinMap.ofFintype vers) fun n _ _ => view n
 
-/-- The empty public view: `{}`. -/
+/-- `{}`. Its entries are never reached. -/
+def emptyV : PubView Ver :=
+  .mk (FinMap.ofFintype fun _ => none) fun _ _ h => absurd h (by simp)
+
+/-- `{ base <- b {} }` -/
+def fooV (b : Ver base) : PubView Ver :=
+  mkView (fun | base => some b | _ => none) fun _ => emptyV
+
+/-- `{ base <- 1 {}, foo <- 0 { base <- 1 {} } }` -/
+def barV : PubView Ver :=
+  mkView (fun | base => some base₁ | foo => some foo₀ | _ => none)
+    fun | foo => fooV base₁ | _ => emptyV
+
+/-- `{ base <- 0 {}, foo <- 0 { base <- 0 {} }, bar <- 0 {} }` -/
+def bazV : PubView Ver :=
+  mkView (fun | base => some base₀ | foo => some foo₀ | bar => some bar₀ | _ => none)
+    fun | foo => fooV base₀ | _ => emptyV
+
+attribute [simp] mkView emptyV fooV barV bazV
+
+/-- Proves `PubView.Below` for the views above, entry by entry. -/
+syntax "below_tac" : tactic
+macro_rules
+  | `(tactic| below_tac) => `(tactic| (
+      apply PubView.Below.mk
+      · intro n w h; cases n <;> simp_all
+      · intro n w h; cases n <;> first
+          | (exfalso; simp at h; done)
+          | (simp only [mkView, emptyV, fooV, barV, bazV, PubView.get_mk]; below_tac)))
+
+abbrev Subst := CoherentSubstitution Ver
+
 def empty : Subst :=
-  ⟨FinMap.ofFintype fun _ => none, fun _ _ h => nomatch h, sorry⟩
-
-/-- A public view from its versions and the views of its entries. -/
-def mkSubst (vers : PMap Ver) (view : Pkg → Subst) : Subst :=
-  ⟨FinMap.ofFintype vers, fun n _ _ => view n, sorry⟩
-
-/-- `foo`'s public view with `base <- b`: `{ base <- b {} }`. -/
+  ⟨emptyV, coherent_of_below (g := fun _ => none) (by below_tac)⟩
 def fooView (b : Ver base) : Subst :=
-  mkSubst (fun | base => some b | _ => none) fun _ => empty
-
-/-- `bar`'s full substitution: `{ base <- 1 {}, foo <- 0 { base <- 1 {} } }`. -/
+  ⟨fooV b, coherent_of_below (g := fun | base => some b | _ => none) (by below_tac)⟩
 def barSubst : Subst :=
-  mkSubst (fun | base => some 1 | foo => some 0 | _ => none)
-    fun | foo => fooView 1 | _ => empty
-
-/-- `baz`'s substitution, all public, so also its public view:
-`{ base <- 0 {}, foo <- 0 { base <- 0 {} }, bar <- 0 {} }`. -/
+  ⟨barV, coherent_of_below (g := fun | base => some base₁ | foo => some foo₀ | _ => none)
+    (by below_tac)⟩
 def bazView : Subst :=
-  mkSubst (fun | base => some 0 | foo => some 0 | bar => some 0 | _ => none)
-    fun | foo => fooView 0 | _ => empty
+  ⟨bazV, coherent_of_below
+    (g := fun | base => some base₀ | foo => some foo₀ | bar => some bar₀ | _ => none)
+    (by below_tac)⟩
 
-def baseInst (v : Ver base) : Instantiation (deps base v) empty where
-  subst := empty
-  keys  := sorry
-  sat   := sorry
-  pub   := sorry
-  pubEq := sorry
-  inst  := fun _ _ h => nomatch h
+attribute [simp] empty fooView barSubst bazView CoherentSubstitution.s
+  CoherentSubstitution.get deps pkg dep
 
-def fooInst (v : Ver foo) (b : Ver base) : Instantiation (deps foo v) (fooView b) where
-  subst := fooView b
-  keys  := sorry
-  sat   := sorry
-  pub   := sorry
-  pubEq := sorry
-  inst  := fun n w h => match n, w, h with
-    | base, w, _ => ⟨_, baseInst w⟩
-    | foo,  _, h => nomatch h
-    | bar,  _, h => nomatch h
-    | baz,  _, h => nomatch h
+/-- Proves the decidable side conditions of an instantiation. -/
+macro "side_tac" : tactic =>
+  `(tactic| first
+    | (intro n; cases n <;> simp)
+    | (intro n w d h₁ h₂; cases n <;> simp at h₁ h₂ <;> subst_vars <;> simp)
+    | (intro n w; cases n <;> simp)
+    | (intro _ _ _ _; rfl)
+    | (intro n w h; exfalso; cases n <;> simp at h))
+
+/-- Dismisses a lookup of a name the substitution has no entry for. -/
+macro "no_entry" h:ident : tactic => `(tactic| exact absurd $h (by simp))
+
+def baseInst (v : Ver base) : Instantiation (deps base v) empty :=
+  .mk empty (by side_tac) (by side_tac) (by side_tac) (by side_tac)
+    (fun n w _ => deps n w) fun _ _ h => by no_entry h
+
+def fooInst (v : Ver foo) (b : Ver base) : Instantiation (deps foo v) (fooView b) :=
+  .mk (fooView b) (by side_tac) (by side_tac) (by side_tac) (by side_tac)
+    (fun n w _ => deps n w)
+    fun n w h => match n, w, h with
+      | base, w, _ => baseInst w
+      | foo,  _, h | bar, _, h | baz, _, h => by no_entry h
 
 /-- `bar`'s private scope picks `base <- 1`, and `foo` over it. Its public view
 is empty. -/
-def barInst (v : Ver bar) : Instantiation (deps bar v) empty where
-  subst := barSubst
-  keys  := sorry
-  sat   := sorry
-  pub   := sorry
-  pubEq := sorry
-  inst  := fun n w h => match n, w, h with
-    | base, w, _ => ⟨_, baseInst w⟩
-    | foo,  w, _ => ⟨_, fooInst w 1⟩
-    | bar,  _, h => nomatch h
-    | baz,  _, h => nomatch h
+def barInst (v : Ver bar) : Instantiation (deps bar v) empty :=
+  .mk barSubst (by side_tac) (by side_tac) (by side_tac) (by side_tac)
+    (fun n w _ => deps n w)
+    fun n w h => match n, w, h with
+      | base, w, _ => baseInst w
+      | foo,  w, _ => fooInst w base₁
+      | bar,  _, h | baz, _, h => by no_entry h
 
 /-- `baz` picks `base <- 0`, and `foo` over that one. -/
-def bazInst (v : Ver baz) : Instantiation (deps baz v) bazView where
-  subst := bazView
-  keys  := sorry
-  sat   := sorry
-  pub   := sorry
-  pubEq := sorry
-  inst  := fun n w h => match n, w, h with
-    | base, w, _ => ⟨_, baseInst w⟩
-    | foo,  w, _ => ⟨_, fooInst w 0⟩
-    | bar,  w, _ => ⟨_, barInst w⟩
-    | baz,  _, h => nomatch h
+def bazInst (v : Ver baz) : Instantiation (deps baz v) bazView :=
+  .mk bazView (by side_tac) (by side_tac) (by side_tac) (by side_tac)
+    (fun n w _ => deps n w)
+    fun n w h => match n, w, h with
+      | base, w, _ => baseInst w
+      | foo,  w, _ => fooInst w base₀
+      | bar,  w, _ => barInst w
+      | baz,  _, h => by no_entry h
+
+attribute [simp] Instantiation.subst
+
+theorem baseInst_matches (v : Ver base) : Matches index (baseInst v) :=
+  .mk (fun _ _ _ => rfl) fun _ _ h => by exfalso; simp [baseInst] at h
+
+theorem fooInst_matches (v : Ver foo) (b : Ver base) : Matches index (fooInst v b) :=
+  .mk (fun _ _ _ => rfl) fun n w h => by
+    cases n
+    case base => exact baseInst_matches w
+    all_goals exfalso; simp [fooInst] at h
+
+theorem barInst_matches (v : Ver bar) : Matches index (barInst v) :=
+  .mk (fun _ _ _ => rfl) fun n w h => by
+    cases n
+    case base => exact baseInst_matches w
+    case foo => exact fooInst_matches w base₁
+    all_goals exfalso; simp [barInst] at h
+
+theorem bazInst_matches (v : Ver baz) : Matches index (bazInst v) :=
+  .mk (fun _ _ _ => rfl) fun n w h => by
+    cases n
+    case base => exact baseInst_matches w
+    case foo => exact fooInst_matches w base₀
+    case bar => exact barInst_matches w
+    all_goals exfalso; simp [bazInst] at h
 
 /-- The claim the example is meant to illustrate, witnessed by `bazInst`. -/
 theorem baz_valid : Valid index baz :=
-  ⟨0, bazView, bazInst 0, sorry⟩
+  ⟨baz₀, bazView, bazInst baz₀, bazInst_matches baz₀⟩
+
+/-! ## Invalid ones
+
+Views that cannot be made into a `CoherentSubstitution`: there is no coherence
+proof for them at all.
+-/
+
+/-- If `bar`'s dependencies were public, `baz` would see `bar`'s `base <- 1`
+next to its own `base <- 0`:
+`{ base <- 0 {}, foo <- 0 { base <- 0 {} }, bar <- 0 { base <- 1 {}, foo <- 0 { base <- 1 {} } } }`. -/
+def leakyBazV : PubView Ver :=
+  mkView (fun | base => some base₀ | foo => some foo₀ | bar => some bar₀ | _ => none)
+    fun | foo => fooV base₀ | bar => barV | _ => emptyV
+
+theorem leakyBazV_incoherent : ¬ Coherent leakyBazV := by
+  rintro ⟨coh, -⟩
+  obtain ⟨-, -, right⟩ := coh base bar base₀ bar₀ rfl rfl
+  obtain ⟨same, -, -⟩ := right base base₁ rfl
+  exact absurd (eq_of_heq (same rfl)) (by decide)
+
+/-- Even in a private scope, what `bar` sees must agree: it cannot pick
+`base <- 1` while its `foo` uses `base <- 0`:
+`{ base <- 1 {}, foo <- 0 { base <- 0 {} } }`. -/
+def confusedBarV : PubView Ver :=
+  mkView (fun | base => some base₁ | foo => some foo₀ | _ => none)
+    fun | foo => fooV base₀ | _ => emptyV
+
+theorem confusedBarV_incoherent : ¬ Coherent confusedBarV := by
+  rintro ⟨coh, -⟩
+  obtain ⟨-, left, -⟩ := coh foo base foo₀ base₁ rfl rfl
+  obtain ⟨same, -, -⟩ := left base base₀ rfl
+  exact absurd (eq_of_heq (same rfl)) (by decide)
 
 end PrivDeps.Example
