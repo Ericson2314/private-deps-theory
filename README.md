@@ -27,8 +27,16 @@ For example, with:
 A solution like this is allowed:
 
 ```
-bar <- 0 {}                                 -- privately: { base <- 1 {}, foo <- 0 { base <- 1 {} } }
-baz <- 0 { base <- 0 {}, foo <- 0 { base <- 0 {} }, bar <- 0 {} }
+bar <- 0 {}
+  -- privately: {
+  --   base <- 1 {},
+  --   foo <- 0 { base <- 1 {} },
+  -- }
+baz <- 0 {
+  base <- 0 {},
+  foo <- 0 { base <- 0 {} },
+  bar <- 0 {},
+}
 ```
 
 Note that `foo` is used at two different `base`s, which global coherence would forbid.
