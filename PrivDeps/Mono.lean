@@ -25,11 +25,10 @@ variable (σ : PubView V) (f : ∀ n, V n → W n) (K : N → Bool)
 
 /-- The versions of `σ` sent along `f`, keeping only the names `K` selects. -/
 def mapVers : FinMap W :=
-  ⟨fun n => if K n then (σ.s.lookup n).map (f n) else none, by
-    obtain ⟨s, hs⟩ := σ.s.2
-    refine ⟨s.filter (K ·), fun n => ?_⟩
-    simp only [Finset.mem_filter, ← hs n, FinMap.lookup]
-    split <;> simp [*]⟩
+  ⟨fun n => if K n then (σ.s.lookup n).map (f n) else none, σ.s.dom.filter (K ·),
+    fun n => by
+      simp only [Finset.mem_filter, ← σ.s.mem_dom n, FinMap.lookup]
+      split <;> simp [*]⟩
 
 variable {σ f K}
 
