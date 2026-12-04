@@ -215,12 +215,10 @@ theorem sees_pubV {j : P.Node} {x : Σ n, idx.Ver n} (hx : (P.pubV j).Sees x) :
 
 theorem coherent_of_scope {j : P.Node} (hj : P.NodeOk j) {σ : PubView idx.Ver}
     (hσ : ∀ x, σ.Sees x → ∃ k, P.Scope j k ∧ P.lab k = x) : Coherent σ := by
-  classical
-  refine coherent_iff_chart.2 fun n => PubView.chart_ne_top.2 fun w w' hw hw' => ?_
-  obtain ⟨k, hk, hl⟩ := hσ _ hw
-  obtain ⟨k', hk', hl'⟩ := hσ _ hw'
-  have := hl.symm.trans ((hj.coh k k' hk hk' (by rw [hl, hl'])).trans hl')
-  exact eq_of_heq (Sigma.mk.inj this).2
+  refine coherent_of_sees fun {x y} hx hy hn => ?_
+  obtain ⟨k, hk, rfl⟩ := hσ x hx
+  obtain ⟨k', hk', rfl⟩ := hσ y hy
+  exact hj.coh k k' hk hk' hn
 
 variable {P} (hok : ∀ i, P.NodeOk i)
 

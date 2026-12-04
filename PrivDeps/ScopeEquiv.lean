@@ -59,6 +59,28 @@ theorem PubView.sees_get {σ : PubView V} {n : N} {w : V n} {h} {x : Σ n, V n}
   obtain ⟨m, u, h', hx⟩ := hx
   exact ⟨n, w, h, .under (n := m) (w := u) (h := h') hx⟩
 
+/-- Conversely, entries agreeing on everything in their shadows agree. -/
+theorem agree_of_reach : ∀ {e e' : Entry V},
+    (∀ {x y : Σ n, V n}, EReach e x → EReach e' y → x.1 = y.1 → x = y) → Agree e e' := by
+  rintro ⟨n, w, σ⟩
+  induction σ generalizing n w with
+  | mk s get ih =>
+  rintro ⟨n', w', σ'⟩
+  induction σ' generalizing n' w' with
+  | mk s' get' ih' =>
+  intro H
+  refine .mk (fun hn => ?_) (fun m u h => ih m u h m u fun hx hy => H (.under hx) hy)
+    (fun m u h => ih' m u h m u fun hx hy => H hx (.under hy))
+  exact (Sigma.mk.inj (H .self .self hn)).2
+
+/-- A view whose scope has one version per name is coherent. -/
+theorem coherent_of_sees {σ : PubView V}
+    (H : ∀ {x y : Σ n, V n}, σ.Sees x → σ.Sees y → x.1 = y.1 → x = y) : Coherent σ := by
+  induction σ with
+  | mk s get ih =>
+  exact .mk (fun n n' w w' h h' => agree_of_reach fun hx hy => H ⟨n, w, h, hx⟩ ⟨n', w', h', hy⟩)
+    fun n w h => ih n w h fun hx hy => H (PubView.sees_get hx) (PubView.sees_get hy)
+
 
 /-! ### Computing scopes and charts -/
 
