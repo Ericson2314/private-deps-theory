@@ -27,22 +27,26 @@ structure CoherentSubstitution where
   s   : FinMap V
   get : ∀ n w, s.lookup n = some w → CoherentSubstitution
   coh : ∀ n n' w w' (h : s.lookup n = some w) (h' : s.lookup n' = some w'),
-          Agree n w (get n w h) n' w' (get n' w' h')
+          Agree ⟨n, w, get n w h⟩ ⟨n', w', get n' w' h'⟩
 
-/-- `Agree n w σ n' w' σ'`: `n <- w` with public view `σ` and `n' <- w'`
-with public view `σ'` agree. If they are for the same package, they pick the
-same version; and recursively, every public entry of either agrees with the
-other. -/
-inductive Agree : (n : N) → V n → CoherentSubstitution →
-    (n' : N) → V n' → CoherentSubstitution → Prop
-  | mk {n n' : N} {w : V n} {w' : V n'} {σ σ' : CoherentSubstitution}
+/-- An entry `n <- w σ`: a name, its version, and its public view. -/
+structure Entry where
+  name : N
+  ver  : V name
+  view : CoherentSubstitution
+
+/-- `Agree e e'`: the entries `e` and `e'` agree. If they are for the same
+package, they pick the same version; and recursively, every public entry of
+either agrees with the other. -/
+inductive Agree : Entry → Entry → Prop
+  | mk {e e' : Entry}
       -- same package, same version
-      (same  : n = n' → HEq w w')
+      (same  : e.name = e'.name → HEq e.ver e'.ver)
       -- each public entry of the left agrees with the right
-      (left  : ∀ m u h, Agree m u (σ.get m u h) n' w' σ')
+      (left  : ∀ n w h, Agree ⟨n, w, e.view.get n w h⟩ e')
       -- each public entry of the right agrees with the left
-      (right : ∀ m u h, Agree n w σ m u (σ'.get m u h)) :
-      Agree n w σ n' w' σ'
+      (right : ∀ n w h, Agree e ⟨n, w, e'.view.get n w h⟩) :
+      Agree e e'
 
 end
 
@@ -96,26 +100,38 @@ def get : (σ : PubView V) → ∀ n w, σ.s.lookup n = some w → PubView V
 
 end PubView
 
-/-- `Agree n w σ n' w' σ'`: `n <- w` with public view `σ` and `n' <- w'`
-with public view `σ'` agree. If they are for the same package, they pick the
-same version; and recursively, every public entry of either agrees with the
-other. -/
-inductive Agree : (n : N) → V n → PubView V → (n' : N) → V n' → PubView V → Prop
-  | mk {n n' : N} {w : V n} {w' : V n'} {σ σ' : PubView V}
+/-- An entry `n <- w σ`: a name, its version, and its public view. -/
+structure Entry (V : N → Type) where
+  name : N
+  ver  : V name
+  view : PubView V
+
+/-- The entry of `σ` for `n`. -/
+def PubView.entry (σ : PubView V) (n : N) (w : V n) (h : σ.s.lookup n = some w) :
+    Entry V :=
+  ⟨n, w, σ.get n w h⟩
+
+/-- `Agree e e'`: the entries `e` and `e'` agree. If they are for the same
+package, they pick the same version; and recursively, every public entry of
+either agrees with the other. Being binary, it recurses into either side:
+`left` steps into `e`, `right` into `e'`, so every pair of entries reachable
+from the two gets compared. -/
+inductive Agree : Entry V → Entry V → Prop
+  | mk {e e' : Entry V}
       -- same package, same version
-      (same  : n = n' → HEq w w')
+      (same  : e.name = e'.name → HEq e.ver e'.ver)
       -- each public entry of the left agrees with the right
-      (left  : ∀ m u h, Agree m u (σ.get m u h) n' w' σ')
+      (left  : ∀ n w h, Agree (e.view.entry n w h) e')
       -- each public entry of the right agrees with the left
-      (right : ∀ m u h, Agree n w σ m u (σ'.get m u h)) :
-      Agree n w σ n' w' σ'
+      (right : ∀ n w h, Agree e (e'.view.entry n w h)) :
+      Agree e e'
 
 /-- `Coherent σ`: all entries of `σ` agree with each other, and each entry's
 view is coherent in turn. This is what `CoherentSubstitution`'s constructor
 would demand. -/
 inductive Coherent : PubView V → Prop
   | mk {σ : PubView V}
-      (coh : ∀ n n' w w' h h', Agree n w (σ.get n w h) n' w' (σ.get n' w' h'))
+      (coh : ∀ n n' w w' h h', Agree (σ.entry n w h) (σ.entry n' w' h'))
       (sub : ∀ n w h, Coherent (σ.get n w h)) :
       Coherent σ
 
@@ -138,18 +154,21 @@ inductive Below (g : (n : N) → Option (V n)) : PubView V → Prop
 
 end PubView
 
-theorem agree_of_below {g : (n : N) → Option (V n)} {σ : PubView V}
-    (hσ : σ.Below g) :
-    ∀ {n n' : N} {w : V n} {w' : V n'} {σ' : PubView V},
-      g n = some w → g n' = some w' → σ'.Below g → Agree n w σ n' w' σ' := by
-  induction hσ with
+theorem agree_of_below {g : (n : N) → Option (V n)} {e : Entry V}
+    (hw : g e.name = some e.ver) (hσ : e.view.Below g) :
+    ∀ {e' : Entry V}, g e'.name = some e'.ver → e'.view.Below g → Agree e e' := by
+  obtain ⟨n, w, σ⟩ := e
+  change g n = some w at hw; change σ.Below g at hσ
+  induction hσ generalizing n w with
   | mk ver sub ih =>
-    intro n n' w w' σ' hw hw' hσ'
+    intro e' hw' hσ'
+    obtain ⟨n', w', σ'⟩ := e'
+    change g n' = some w' at hw'; change σ'.Below g at hσ'
     induction hσ' generalizing n' w' with
-    | mk ver' sub' ih' =>
-      refine .mk ?_ (fun m u h => ih m u h (ver m u h) hw' (.mk ver' sub'))
-        (fun m u h => ih' m u h (ver' m u h))
-      rintro rfl
+    | @mk σ' ver' sub' ih' =>
+      refine .mk ?_ (fun m u h => ih m u h m u (ver m u h) (e' := ⟨n', w', σ'⟩) hw' (.mk ver' sub'))
+        (fun m u h => ih' m u h m u (ver' m u h))
+      rintro (rfl : n = n')
       exact heq_of_eq (Option.some.inj (hw.symm.trans hw'))
 
 theorem coherent_of_below {g : (n : N) → Option (V n)} {σ : PubView V}
@@ -157,7 +176,7 @@ theorem coherent_of_below {g : (n : N) → Option (V n)} {σ : PubView V}
   induction hσ with
   | mk ver sub ih =>
     exact .mk (fun n n' w w' h h' =>
-      agree_of_below (sub n w h) (ver n w h) (ver n' w' h') (sub n' w' h')) ih
+      agree_of_below (ver n w h) (sub n w h) (ver n' w' h') (sub n' w' h')) ih
 
 /-- A coherent substitution: a public view together with its coherence. -/
 structure CoherentSubstitution (V : N → Type) where
