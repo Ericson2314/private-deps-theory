@@ -1,95 +1,55 @@
-import Mathlib.Data.Finmap
+import PrivDeps.ConcretePackage
+import PrivDeps.Agree
 
 /-!
 # Valid solutions with public and private dependencies
 
 The proposition only: no proofs, no algorithms.
 
-* Versions are arbitrary atoms, and the version type depends on the package.
-* A version bound is a decidable predicate on that package's versions.
-* All maps are finite maps (`Finmap`).
-* Interfaces are flattened: under local coherence, the nested `{ n <- v { … } }`
-  tree is determined by the map "visible package ↦ its version" together with
-  the index.
-* Every declared dependency appears in the premises; only public ones are
-  internalized in the conclusion.
+* Versions are `Fin (count p)`: exactly the versions in the index.
+* Finite maps are our own `FinMap`s (partial functions with finite support),
+  not Mathlib's quotient-based `Finmap`; the index itself is total.
+* Interfaces are not flattened: an instantiation is the nested
+  `{ n <- v { … } }` tree itself, built without reference to the model.
+* Every declared dependency is instantiated; when two instantiations are
+  compared, only their public fragments must agree.
 -/
 
 namespace PrivDeps
 
-inductive Vis where
-  | pub
-  | priv
-  deriving DecidableEq
+/-- The index: package `p` has exactly `count p` versions, `Fin (count p)`,
+each with its declared deps (dep name `n` ↦ dep on `n`). Every version exists,
+so none is absent from the index; a package with no releases has
+`count p = 0`.
 
-/-- Non-dependent finite map. -/
-abbrev Map (K α : Type) := Finmap (fun _ : K => α)
+The index is surjective onto version symbols by construction: `deps p` is
+total on `Fin (count p)`, so there is no version symbol without a release, and
+nothing to state. -/
+structure Index (N : Type) where
+  count : N → ℕ
+  deps  : (p : N) → Fin (count p) → ConcretePackage (fun n => Fin (count n))
 
-/-!
-The rest of this namespace assumes a per-package notion of versions (the
-black-box identifiers).
+variable {N : Type} (idx : Index N)
 
-There is no need for versions to be per-package (e.g. they could just be
-`List Nat` for `a.b.c.d…`), but dependent types make sure we never mix up
-which version goes with which package.
--/
-variable {N : Type} (V : N → Type)
+/-- The versions of package `p` in the index. -/
+abbrev Index.Ver (p : N) := Fin (idx.count p)
 
-/-! A declared dependency on package `n`: a bound on `n`'s versions. 
+/-- `Matches idx i`: the instantiation `i` follows the model all the way down:
+each chosen version's concrete package is the one the model gives for it. -/
+inductive Matches : {c : ConcretePackage idx.Ver} → {p : CoherentSubstitution} →
+    Instantiation c p → Prop
+  | mk {c : ConcretePackage idx.Ver} {p : CoherentSubstitution} {i : Instantiation c p}
+      (pkg   : ∀ n w h, (i.inst n w h).1 = idx.deps n w)
+      (child : ∀ n w h, Matches (i.inst n w h).2) :
+      Matches i
 
-We don't care about a concrete syntactic structure, such as boolean formulae of
-inequalities like ">5 && <6". decidable propositions on an abstract type is
-good enough.
--/
-structure Dep (n : N) where
-  bound    : V n → Prop
-  decBound : DecidablePred bound
-  vis      : Vis
-
-/-- One version's declared deps: dep name `n` ↦ dep on `n`. -/
-abbrev Deps := Finmap (Dep V)
-
-/-- One package's releases: version of `p` ↦ its declared deps. -/
-abbrev Releases (p : N) := Map (V p) (Deps V)
-
-/-- package `p` ↦ version of `p` ↦ (dep name `n` ↦ dep on `n`) -/
-abbrev Index := Finmap (Releases V)
-
-/-- Flattened interface: visible package `n` ↦ its version in `V n`. -/
-abbrev Iface := Finmap V
-
-variable {V} [DecidableEq N] [∀ p, DecidableEq (V p)]
-
-/-- The local-coherence primitive: two maps agree on the intersection of
-their keys. -/
-def Agree (M M' : Iface V) : Prop :=
-  ∀ n v v', M.lookup n = some v → M'.lookup n = some v' → v = v'
-
-/-- `Derives idx p v I` is the judgment `⊢ p <- v I`. -/
-inductive Derives (idx : Index V) : (p : N) → V p → Iface V → Prop
-  | mk {p : N} {v : V p} {ds : Deps V}
-      (prems : Finmap (fun n : N => V n × Iface V)) (I : Iface V)
-      -- `p <- v` is in the index, with declared deps `ds`
-      (known : (idx.lookup p).bind (·.lookup v) = some ds)
-      -- one premise per declared dep, public and private alike
-      (keys  : prems.keys = ds.keys)
-      -- each premise is within its bound
-      (sat   : ∀ n d w J, ds.lookup n = some d →
-                 prems.lookup n = some (w, J) → d.bound w)
-      -- each premise is itself derivable
-      (sub   : ∀ n w J, prems.lookup n = some (w, J) → Derives idx n w J)
-      -- local coherence: all premises' interfaces agree, private included
-      (coh   : ∀ n w J n' w' J', prems.lookup n = some (w, J) →
-                 prems.lookup n' = some (w', J') → Agree J J')
-      -- conclusion: self, plus the interfaces of public premises only
-      (out   : ∀ n w, I.lookup n = some w ↔
-                 (⟨n, w⟩ : Σ n, V n) = ⟨p, v⟩ ∨
-                 ∃ m d w' J, ds.lookup m = some d ∧ d.vis = .pub ∧
-                   prems.lookup m = some (w', J) ∧ J.lookup n = some w) :
-      Derives idx p v I
+/-- `Derives idx p v` is the judgment `⊢ p <- v`: some instantiation of
+`p <- v`'s concrete package follows the model. -/
+def Derives (p : N) (v : idx.Ver p) : Prop :=
+  ∃ q (i : Instantiation (idx.deps p v) q), Matches idx i
 
 /-- A valid solution for `root`: some version of it is derivable. -/
-def Valid (idx : Index V) (root : N) : Prop :=
-  ∃ v I, Derives idx root v I
+def Valid (root : N) : Prop :=
+  ∃ v, Derives idx root v
 
 end PrivDeps
