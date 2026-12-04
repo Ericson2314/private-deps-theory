@@ -25,20 +25,40 @@ inductive Vis where
 /-- Non-dependent finite map. -/
 abbrev Map (K α : Type) := Finmap (fun _ : K => α)
 
-variable {N : Type} {V : N → Type} [DecidableEq N] [∀ p, DecidableEq (V p)]
+/-!
+The rest of this namespace assumes a per-package notion of versions (the
+black-box identifiers).
 
-/-- A declared dependency on package `n`: a bound on `n`'s versions. -/
-structure Dep {N : Type} (V : N → Type) (n : N) where
+There is no need for versions to be per-package (e.g. they could just be
+`List Nat` for `a.b.c.d…`), but dependent types make sure we never mix up
+which version goes with which package.
+-/
+variable {N : Type} (V : N → Type)
+
+/-! A declared dependency on package `n`: a bound on `n`'s versions. 
+
+We don't care about a concrete syntactic structure, such as boolean formulae of
+inequalities like ">5 && <6". decidable propositions on an abstract type is
+good enough.
+-/
+structure Dep (n : N) where
   bound    : V n → Prop
   decBound : DecidablePred bound
   vis      : Vis
 
+/-- One version's declared deps: dep name `n` ↦ dep on `n`. -/
+abbrev Deps := Finmap (Dep V)
+
+/-- One package's releases: version of `p` ↦ its declared deps. -/
+abbrev Releases (p : N) := Map (V p) (Deps V)
+
 /-- package `p` ↦ version of `p` ↦ (dep name `n` ↦ dep on `n`) -/
-abbrev Index (V : N → Type) :=
-  Finmap (fun p : N => Map (V p) (Finmap (Dep V)))
+abbrev Index := Finmap (Releases V)
 
 /-- Flattened interface: visible package `n` ↦ its version in `V n`. -/
-abbrev Iface (V : N → Type) := Finmap V
+abbrev Iface := Finmap V
+
+variable {V} [DecidableEq N] [∀ p, DecidableEq (V p)]
 
 /-- The local-coherence primitive: two maps agree on the intersection of
 their keys. -/
@@ -47,7 +67,7 @@ def Agree (M M' : Iface V) : Prop :=
 
 /-- `Derives idx p v I` is the judgment `⊢ p <- v I`. -/
 inductive Derives (idx : Index V) : (p : N) → V p → Iface V → Prop
-  | mk {p : N} {v : V p} {ds : Finmap (Dep V)}
+  | mk {p : N} {v : V p} {ds : Deps V}
       (prems : Finmap (fun n : N => V n × Iface V)) (I : Iface V)
       -- `p <- v` is in the index, with declared deps `ds`
       (known : (idx.lookup p).bind (·.lookup v) = some ds)
