@@ -18,18 +18,20 @@ With only public dependencies a plan needs one version of each package overall: 
 Private dependencies scope that condition: a package's dependencies must agree with each other, private ones included, but only public ones are visible to whoever depends on the package.
 
 In the `{ <- }` notation, `p <- v { public deps }` is a package with its interface; private dependencies do not appear.
-For example, with 
+For example, with:
 
 - `foo` depending on `base` publicly
 - `bar` on `foo` and `base` privately
 - `baz` on all three publicly:
+
+A solution like this is allowed:
 
 ```
 bar <- 0 {}                                 -- privately: { base <- 1 {}, foo <- 0 { base <- 1 {} } }
 baz <- 0 { base <- 0 {}, foo <- 0 { base <- 0 {} }, bar <- 0 {} }
 ```
 
-`foo` is used at two different `base`s, which global coherence would forbid.
+Note that `foo` is used at two different `base`s, which global coherence would forbid.
 
 Layout
 ------
