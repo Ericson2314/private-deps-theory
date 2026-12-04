@@ -178,6 +178,55 @@ theorem coherent_of_below {g : (n : N) → Option (V n)} {σ : PubView V}
     exact .mk (fun n n' w w' h h' =>
       agree_of_below (ver n w h) (sub n w h) (ver n' w' h') (sub n' w' h')) ih
 
+/-! ### Shrinking views
+
+Coherence survives renaming versions along any `f` and dropping entries:
+everything compared afterwards was compared before. -/
+
+variable {W : N → Type}
+
+/-- `σ'.Le f σ`: `σ'` is `σ` with versions sent along `f` and, at any depth,
+some entries dropped. -/
+inductive PubView.Le (f : ∀ n, V n → W n) : PubView W → PubView V → Prop
+  | mk {σ' : PubView W} {σ : PubView V}
+      (ver : ∀ n w', σ'.s.lookup n = some w' → ∃ w, σ.s.lookup n = some w ∧ f n w = w')
+      (sub : ∀ n w w' h h', Le f (σ'.get n w' h') (σ.get n w h)) :
+      Le f σ' σ
+
+theorem agree_mono {f : ∀ n, V n → W n} {e₁ e₂ : Entry V} (ha : Agree e₁ e₂) :
+    ∀ {σ₁ σ₂ : PubView W}, σ₁.Le f e₁.view → σ₂.Le f e₂.view →
+      Agree ⟨e₁.name, f _ e₁.ver, σ₁⟩ ⟨e₂.name, f _ e₂.ver, σ₂⟩ := by
+  induction ha with
+  | @mk e₁ e₂ same _ _ ihl ihr =>
+    intro σ₁ σ₂ h₁ h₂
+    refine .mk ?_ ?_ ?_
+    · intro (hn : e₁.name = e₂.name)
+      obtain ⟨n₁, w₁, τ₁⟩ := e₁
+      obtain ⟨n₂, w₂, τ₂⟩ := e₂
+      cases hn
+      cases eq_of_heq (same rfl)
+      exact HEq.rfl
+    · intro n w' h'
+      obtain ⟨ver, sub⟩ := h₁
+      obtain ⟨w, h, rfl⟩ := ver n w' h'
+      exact ihl n w h (sub n w _ h h') h₂
+    · intro n w' h'
+      obtain ⟨ver, sub⟩ := h₂
+      obtain ⟨w, h, rfl⟩ := ver n w' h'
+      exact ihr n w h h₁ (sub n w _ h h')
+
+theorem coherent_mono {f : ∀ n, V n → W n} {σ : PubView V} (hc : Coherent σ) :
+    ∀ {σ' : PubView W}, σ'.Le f σ → Coherent σ' := by
+  induction hc with
+  | mk coh _ ih =>
+    intro σ' ⟨ver, sub⟩
+    refine .mk (fun n n' w' v' h h' => ?_) (fun n w' h' => ?_)
+    · obtain ⟨w, hw, rfl⟩ := ver n w' h
+      obtain ⟨v, hv, rfl⟩ := ver n' v' h'
+      exact agree_mono (coh n n' w v hw hv) (sub n w _ hw h) (sub n' v _ hv h')
+    · obtain ⟨w, hw, rfl⟩ := ver n w' h'
+      exact ih n w hw (sub n w _ hw h')
+
 /-- A coherent substitution: a public view together with its coherence. -/
 structure CoherentSubstitution (V : N → Type) where
   view     : PubView V
@@ -233,6 +282,20 @@ def pkg : (i : Instantiation c p) → ∀ n w, i.subst.s.lookup n = some w → C
 
 def inst : (i : Instantiation c p) → ∀ n w h, Instantiation (i.pkg n w h) (i.subst.get n w h)
   | mk _ _ _ _ _ _ i => i
+
+theorem keys : (i : Instantiation c p) → ∀ n, n ∈ c.deps ↔ n ∈ i.subst.s
+  | mk _ k .. => k
+
+theorem sat : (i : Instantiation c p) → ∀ n w d, i.subst.s.lookup n = some w →
+    c.deps.lookup n = some d → d.bound w
+  | mk _ _ s .. => s
+
+theorem pub : (i : Instantiation c p) → ∀ n w, p.s.lookup n = some w ↔
+    i.subst.s.lookup n = some w ∧ ∃ d, c.deps.lookup n = some d ∧ d.vis = .pub
+  | mk _ _ _ q .. => q
+
+theorem pubEq : (i : Instantiation c p) → ∀ n w h h', p.get n w h = i.subst.get n w h'
+  | mk _ _ _ _ e .. => e
 
 end Instantiation
 

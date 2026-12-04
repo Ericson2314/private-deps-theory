@@ -1,4 +1,4 @@
-import PrivDeps
+import PrivDeps.Index
 import PrivDeps.Agree
 import PrivDeps.ConcretePackage
 import PrivDeps.FinMap

@@ -47,6 +47,23 @@ def ofFintype [Fintype K] (m : PMap β) : FinMap β :=
 @[simp] theorem lookup_ofFintype [Fintype K] (m : PMap β) (k : K) :
     (ofFintype m).lookup k = m k := rfl
 
+/-- Apply `g` to every value, keeping the domain. -/
+def map {γ : K → Type} (g : ∀ k, β k → γ k) (m : FinMap β) : FinMap γ :=
+  ⟨fun k => (m.lookup k).map (g k), by
+    obtain ⟨s, hs⟩ := m.2
+    exact ⟨s, fun k => by simpa [lookup] using hs k⟩⟩
+
+@[simp] theorem lookup_map {γ : K → Type} (g : ∀ k, β k → γ k) (m : FinMap β) (k : K) :
+    (m.map g).lookup k = (m.lookup k).map (g k) := rfl
+
+
+/-- Record-style subtyping on finite maps, for an order `R` on values: `m ≤ m'`
+when `m'` has a subset of `m`'s keys (width) and on the keys they share the
+values are related by `R` (depth). -/
+structure Le (R : ∀ k, β k → β k → Prop) (m m' : FinMap β) : Prop where
+  width : ∀ k, k ∈ m' → k ∈ m
+  depth : ∀ k a a', m.lookup k = some a → m'.lookup k = some a' → R k a a'
+
 end FinMap
 
 end PrivDeps
