@@ -1,4 +1,4 @@
-import Mathlib.Data.Finset.Basic
+import Mathlib.Data.Fintype.Basic
 
 /-!
 # Finite maps as functions
@@ -36,6 +36,11 @@ variable {β : K → Type}
 def lookup (m : FinMap β) (k : K) : Option (β k) := m.val k
 
 instance : Membership K (FinMap β) := ⟨fun m k => (m.lookup k).isSome⟩
+
+/-- Over a finite key type every partial map has finite support: its domain is
+the keys it maps. -/
+def ofFintype [Fintype K] (m : PMap β) : FinMap β :=
+  ⟨m, ⟨Finset.univ.filter (fun k => (m k).isSome), by simp⟩⟩
 
 end FinMap
 
