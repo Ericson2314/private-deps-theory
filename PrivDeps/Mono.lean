@@ -1,4 +1,4 @@
-import PrivDeps.Index
+import PrivDeps.Model.LocalCoherence
 
 /-!
 # Monotonicity

@@ -1,7 +1,11 @@
 import PrivDeps.FinMap
 import PrivDeps.ConcretePackage
-import PrivDeps.Agree
-import PrivDeps.Scope
-import PrivDeps.Index
+import PrivDeps.LocalCoherence
+import PrivDeps.Flat
+import PrivDeps.ScopeEquiv
+import PrivDeps.Model
+import PrivDeps.Model.LocalCoherence
 import PrivDeps.Mono
+import PrivDeps.Model.Graph
+import PrivDeps.Model.GraphEquiv
 import PrivDeps.Example

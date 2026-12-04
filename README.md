@@ -44,14 +44,31 @@ Note that `foo` is used at two different `base`s, which global coherence would f
 Layout
 ------
 
+Core data types for all formalizations:
+
 | Module                     | Contents |
 |----------------------------|----------|
 | `PrivDeps/FinMap.lean`     | Finite maps as partial functions with an exact finite domain (Mathlib's `Finmap` is a quotient, which an inductive cannot recurse through); record-style width/depth order on them. |
 | `PrivDeps/ConcretePackage.lean` | The syntax: a `Dependency` is a decidable bound on version symbols plus public/private; a `ConcretePackage` is a finite map of them, anonymous (no name or version). The syntactic order (permissiveness), built by type structure. |
-| `PrivDeps/Agree.lean`      | Local coherence, independent of any model. The intended inductive-inductive definition is kept as pseudo-code in the module docs; the real encoding follows. |
-| `PrivDeps/Index.lean`      | The model: `Index` gives each package `count p` versions, `Fin (count p)`, each with its concrete package, so every version symbol is a release by construction. `Matches`, `Derives` and `Valid` judge instantiations against it. |
+| `PrivDeps/Flat.lean`       | The flat lattice: nothing, one value, or a conflict; a join that ignores any order on values, folded over multisets in any order. |
+| `PrivDeps/Model.lean`      | The model: `Index` gives each package `count p` versions, `Fin (count p)`, each with its concrete package, so every version symbol is a release by construction. The syntactic order on indices. |
+
+My purely local theory, as described above:
+
+| Module                     | Contents |
+|----------------------------|----------|
+| `PrivDeps/LocalCoherence.lean` | Local coherence, independent of any model: instantiations and coherent substitutions. The intended inductive-inductive definition is kept as pseudo-code in the module docs; the real encoding follows. |
+| `PrivDeps/Model/LocalCoherence.lean` | Derivability with instantiation trees: `Matches`, `Derives` and `Valid` judge instantiations against the model. |
 | `PrivDeps/Mono.lean`       | Monotonicity: derivability respects the syntactic order. The semantic order (entailment) and its equivalence. |
 | `PrivDeps/Example.lean`    | The example above, with its instantiation and validity proof, and two incoherent views proven impossible. |
+
+Alternative perspectives:
+
+| Module                     | Contents |
+|----------------------------|----------|
+| `PrivDeps/ScopeEquiv.lean` | Scopes as charts: a view's scope as a multiset, its chart as a fold into the flat lattice; coherence is a conflict-free chart (`coherent_iff_chart`). |
+| `PrivDeps/Model/Graph.lean`      | Derivability with graph plans, the scopes perspective: shared nodes, scopes as public shadows, validity checked node by node. Depends only on the model. |
+| `PrivDeps/Model/GraphEquiv.lean` | The tree and graph readings agree (`derives_iff_graph`). |
 
 Definitions
 -----------
@@ -76,6 +93,7 @@ Proofs
   The order covers more packages and more releases (length), fewer dependencies (width), and laxer bounds and private instead of public (depth).
   `Index.Le.entails`: the syntactic order is sound for the semantic order, `Index.Entails`.
 * **The syntactic order** is a partial order at every level: visibility, dependencies, concrete packages, and indices. The semantic order is a mere preorder: distinct indices can derive the same judgements.
+* **Scopes**: coherence is a conflict-free chart (`coherent_iff_chart`), and validity with trees of instantiations is validity with graph plans of shared nodes (`derives_iff_graph`).
 * **The example** (`baz_valid`), and that leaking `bar`'s dependencies, or `bar` disagreeing with its own `foo`, is incoherent (`leakyBazV_incoherent`, `confusedBarV_incoherent`).
 
 Not yet:

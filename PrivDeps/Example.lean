@@ -1,5 +1,5 @@
-import PrivDeps.Index
-import PrivDeps.Agree
+import PrivDeps.Model.LocalCoherence
+import PrivDeps.LocalCoherence
 import PrivDeps.ConcretePackage
 import PrivDeps.FinMap
 import Mathlib.Tactic.DeriveFintype
