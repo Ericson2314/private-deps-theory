@@ -64,6 +64,32 @@ structure Le (R : ∀ k, β k → β k → Prop) (m m' : FinMap β) : Prop where
   width : ∀ k, k ∈ m' → k ∈ m
   depth : ∀ k a a', m.lookup k = some a → m'.lookup k = some a' → R k a a'
 
+theorem Le.refl {R : ∀ k, β k → β k → Prop} (hR : ∀ k a, R k a a) (m : FinMap β) :
+    m.Le R m :=
+  ⟨fun _ h => h, fun k a a' h h' => by cases h.symm.trans h'; exact hR k a⟩
+
+theorem Le.trans {R : ∀ k, β k → β k → Prop}
+    (hR : ∀ k a b c, R k a b → R k b c → R k a c) {m₁ m₂ m₃ : FinMap β}
+    (h₁ : m₁.Le R m₂) (h₂ : m₂.Le R m₃) : m₁.Le R m₃ := by
+  refine ⟨fun k h => h₁.width k (h₂.width k h), fun k a c ha hc => ?_⟩
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1
+    ((mem_iff _ _).1 (h₂.width k ((mem_iff _ _).2 (by simp [hc]))))
+  exact hR k a b c (h₁.depth k a b ha hb) (h₂.depth k b c hb hc)
+
+theorem Le.antisymm {R : ∀ k, β k → β k → Prop} (hR : ∀ k a b, R k a b → R k b a → a = b)
+    {m m' : FinMap β} (h₁ : m.Le R m') (h₂ : m'.Le R m) : m = m' := by
+  apply Subtype.ext
+  funext k
+  change m.lookup k = m'.lookup k
+  cases ha : m.lookup k with
+  | none =>
+    cases hb : m'.lookup k with
+    | none => rfl
+    | some b => simpa [ha] using h₁.width k (by simp [hb])
+  | some a =>
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 ((mem_iff _ _).1 (h₂.width k (by simp [ha])))
+    rw [hb, hR k a b (h₁.depth k a b ha hb) (h₂.depth k b a hb ha)]
+
 end FinMap
 
 end PrivDeps

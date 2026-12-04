@@ -34,7 +34,7 @@ variable {N : Type} (idx : Index N)
 /-- The versions of package `p` in the index. -/
 abbrev Index.Ver (p : N) := Fin (idx.count p)
 
-/-- `idx ≤ idx'`: `idx'` is at least as permissive as `idx`.
+/-- The syntactic order: `idx ≤ idx'` when `idx'` is at least as permissive as `idx`.
 
 * Length: every package has at least as many releases; old versions keep their
   numbers.
@@ -46,7 +46,21 @@ structure Index.Le (idx' : Index N) : Prop where
   deps   : ∀ p v, idx.deps p v ≤
     (idx'.deps p (Fin.castLE (length p) v)).comap fun n => Fin.castLE (length n)
 
-instance : LE (Index N) := ⟨Index.Le⟩
+instance : PartialOrder (Index N) where
+  le := Index.Le
+  le_refl idx := ⟨fun _ => le_refl _, fun p v =>
+    ConcretePackage.le_comap_of_eq _ (fun _ _ => rfl) (idx.deps p v)⟩
+  le_trans idx idx' idx'' h₁ h₂ := ⟨fun p => (h₁.length p).trans (h₂.length p), fun p v =>
+    le_trans (h₁.deps p v) (le_trans
+      (ConcretePackage.comap_mono _ (h₂.deps p (Fin.castLE (h₁.length p) v)))
+      (ConcretePackage.comap_comap_le _ _ _))⟩
+  le_antisymm := by
+    rintro ⟨c, d⟩ ⟨c', d'⟩ h₁ h₂
+    obtain rfl : c = c' := funext fun p => le_antisymm (h₁.length p) (h₂.length p)
+    obtain rfl : d = d' := funext fun p => funext fun v => le_antisymm
+      (le_trans (h₁.deps p v) (ConcretePackage.comap_le_of_eq _ (fun _ _ => rfl) _))
+      (le_trans (h₂.deps p v) (ConcretePackage.comap_le_of_eq _ (fun _ _ => rfl) _))
+    rfl
 
 /-- `Matches idx i`: the instantiation `i` follows the model all the way down:
 each chosen version's concrete package is the one the model gives for it. -/

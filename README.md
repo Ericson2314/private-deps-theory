@@ -39,10 +39,10 @@ Layout
 | Module                     | Contents |
 |----------------------------|----------|
 | `PrivDeps/FinMap.lean`     | Finite maps as partial functions with an exact finite domain (Mathlib's `Finmap` is a quotient, which an inductive cannot recurse through); record-style width/depth order on them. |
-| `PrivDeps/ConcretePackage.lean` | The syntax: a `Dependency` is a decidable bound on version symbols plus public/private; a `ConcretePackage` is a finite map of them, anonymous (no name or version). The permissiveness order, built by type structure. |
+| `PrivDeps/ConcretePackage.lean` | The syntax: a `Dependency` is a decidable bound on version symbols plus public/private; a `ConcretePackage` is a finite map of them, anonymous (no name or version). The syntactic order (permissiveness), built by type structure. |
 | `PrivDeps/Agree.lean`      | Local coherence, independent of any model. The intended inductive-inductive definition is kept as pseudo-code in the module docs; the real encoding follows. |
 | `PrivDeps/Index.lean`      | The model: `Index` gives each package `count p` versions, `Fin (count p)`, each with its concrete package, so every version symbol is a release by construction. `Matches`, `Derives` and `Valid` judge instantiations against it. |
-| `PrivDeps/Mono.lean`       | Monotonicity: derivability respects the order on indices. Entailment and entailment-equivalence of indices. |
+| `PrivDeps/Mono.lean`       | Monotonicity: derivability respects the syntactic order. The semantic order (entailment) and its equivalence. |
 | `PrivDeps/Example.lean`    | The example above, with its instantiation and validity proof, and two incoherent views proven impossible. |
 
 Definitions
@@ -66,13 +66,13 @@ Proofs
 * **Coherence survives shrinking** (`coherent_mono`): renaming versions and dropping entries keeps coherence.
 * **Monotonicity** (`Derives.mono`, `Valid.mono`): if `idx ≤ idx'` then every solution in `idx` is one in `idx'`.
   The order covers more packages and more releases (length), fewer dependencies (width), and laxer bounds and private instead of public (depth).
-  This order is syntactic; `Index.Le.entails` says it is sound for the semantic one, `Index.Entails`.
+  `Index.Le.entails`: the syntactic order is sound for the semantic order, `Index.Entails`.
+* **The syntactic order** is a partial order at every level: visibility, dependencies, concrete packages, and indices. The semantic order is a mere preorder: distinct indices can derive the same judgements.
 * **The example** (`baz_valid`), and that leaking `bar`'s dependencies, or `bar` disagreeing with its own `foo`, is incoherent (`leakyBazV_incoherent`, `confusedBarV_incoherent`).
 
 Not yet:
 
 * global coherence in the all-public case, as a lemma;
-* the order being a preorder (transitivity needs `comap` to compose);
 * a human-readable API over the encoding, so statements mention only `CoherentSubstitution`, `Agree` and `Instantiation`.
 
 Building

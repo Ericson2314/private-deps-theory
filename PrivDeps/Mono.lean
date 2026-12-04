@@ -3,7 +3,7 @@ import PrivDeps.Index
 /-!
 # Monotonicity
 
-Derivability respects the order on models (`Index.Le`): more packages, more
+Derivability respects the syntactic order on models (`Index.Le`): more packages, more
 releases, fewer dependencies, laxer bounds and private-instead-of-public never
 invalidate a solution.
 
@@ -69,7 +69,7 @@ theorem mapView_le {Q : ∀ n w, σ.s.lookup n = some w → PubView W}
 
 end PubView
 
-/-! ### Transport along the order -/
+/-! ### Transport along the syntactic order -/
 
 variable {idx idx' : Index N} (hle : idx ≤ idx')
 
@@ -154,7 +154,7 @@ theorem transport {c : ConcretePackage idx.Ver} {q : CoherentSubstitution idx.Ve
       subst this
       exact hQ _ _ _
 
-/-- Derivability respects the order on models: more packages, more releases,
+/-- Derivability respects the syntactic order: more packages, more releases,
 fewer dependencies, laxer bounds and private-instead-of-public never invalidate
 a solution. -/
 theorem Derives.mono {p : N} {v : idx.Ver p} :
@@ -168,7 +168,7 @@ theorem Valid.mono {root : N} : Valid idx root → Valid idx' root :=
   fun ⟨_, hv⟩ => ⟨_, hv.mono hle⟩
 
 
-/-! ### Entailment
+/-! ### The semantic order: entailment
 
 The semantic counterpart of the syntactic order: compare indices by what they
 derive. Versions of different indices have different types, so the comparison
@@ -184,7 +184,7 @@ judgements, versions matched up by `e`. -/
 def Index.EntailEquiv (idx idx' : Index N) (e : ∀ n, idx.Ver n ≃ idx'.Ver n) : Prop :=
   ∀ p v, Derives idx p v ↔ Derives idx' p (e p v)
 
-/-- The syntactic order is sound for entailment. -/
+/-- The syntactic order is sound for the semantic order. -/
 theorem Index.Le.entails : idx.Entails idx' hle.emb :=
   fun _ _ => Derives.mono hle
 
