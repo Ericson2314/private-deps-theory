@@ -69,6 +69,7 @@ Alternative perspectives:
 | `PrivDeps/ScopeEquiv.lean` | Scopes as charts: a view's scope as a multiset, its chart as a fold into the flat lattice; coherence is a conflict-free chart (`coherent_iff_chart`). |
 | `PrivDeps/Model/Graph.lean`      | Derivability with graph plans, the scopes perspective: shared nodes, scopes as public shadows, validity checked node by node. Depends only on the model. |
 | `PrivDeps/Model/GraphEquiv.lean` | The tree and graph readings agree (`derives_iff_graph`). |
+| `PrivDeps/Model/Equivariance.lean` | Renaming packages and permuting versions changes nothing (`derives_iso`). |
 
 Definitions
 -----------
@@ -94,6 +95,7 @@ Proofs
   `Index.Le.entails`: the syntactic order is sound for the semantic order, `Index.Entails`.
 * **The syntactic order** is a partial order at every level: visibility, dependencies, concrete packages, and indices. The semantic order is a mere preorder: distinct indices can derive the same judgements.
 * **Scopes**: coherence is a conflict-free chart (`coherent_iff_chart`), and validity with trees of instantiations is validity with graph plans of shared nodes (`derives_iff_graph`).
+* **Equivariance** (`derives_iso`): derivability is invariant under isomorphisms of indices, renaming packages and permuting each package's versions. A sanity check.
 * **The example** (`baz_valid`), and that leaking `bar`'s dependencies, or `bar` disagreeing with its own `foo`, is incoherent (`leakyBazV_incoherent`, `confusedBarV_incoherent`).
 
 Not yet:

@@ -8,4 +8,5 @@ import PrivDeps.Model.LocalCoherence
 import PrivDeps.Mono
 import PrivDeps.Model.Graph
 import PrivDeps.Model.GraphEquiv
+import PrivDeps.Model.Equivariance
 import PrivDeps.Example
